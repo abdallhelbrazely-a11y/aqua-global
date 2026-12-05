@@ -2084,6 +2084,17 @@ window.AQUA_DEFAULT_CFG = {
     return A.session;
   };
 
+  // حساب موجود بالفعل (مثلاً اتجرّب كود تفعيل غلط قبل كده)؟ ندخل بيه ونكمّل
+  A.ensureSession = async function (phone, pass) {
+    try {
+      return await A.signup(phone, pass);
+    } catch (e) {
+      const r = await authApi('token?grant_type=password', { email: A.emailFor(phone), password: pass });
+      saveSession(r);
+      return A.session;
+    }
+  };
+
   /* ---------- واجهة الإعداد ---------- */
   function toast(msg, bad) {
     let el = document.getElementById('aquaToast');
@@ -2114,7 +2125,7 @@ window.AQUA_DEFAULT_CFG = {
         ${msg ? `<div style="background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:8px;border-radius:8px;font-size:11px;margin-bottom:10px;">${escHtml(msg)}</div>` : ''}
         <input id="sUrl" class="form-control" style="margin-bottom:8px;direction:ltr;" placeholder="https://xxxx.supabase.co" value="${escHtml(cfg.url || '')}">
         <input id="sKey" class="form-control" style="margin-bottom:8px;direction:ltr;font-size:11px;" placeholder="anon public key" value="${escHtml(cfg.key || '')}">
-        <input id="sShop" class="form-control" style="margin-bottom:14px;direction:ltr;" placeholder="كود المحل (aqua)" value="${escHtml(cfg.shop || 'aqua')}">
+        <input id="sShop" class="form-control" style="margin-bottom:14px;direction:ltr;" placeholder="كود المحل (aqua)" value="${escHtml(cfg.shop || '')}">
         <button class="btn" style="width:100%;margin-bottom:8px;" onclick="AQUA.saveSetup()"><i class="fas fa-plug"></i> اتصال</button>
         <button class="btn btn-outline" style="width:100%;" onclick="document.getElementById('aquaSetup').remove()">إلغاء</button>
       </div>`;
@@ -2133,13 +2144,15 @@ window.AQUA_DEFAULT_CFG = {
         <p style="font-size:12px;color:#475569;line-height:1.7;margin-bottom:12px;">ده مرة واحدة بس. بعد كده أي حد يفتح اللينك هيلاقي المحل شغال.</p>
         ${msg ? `<div style="background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:8px;border-radius:8px;font-size:11px;margin-bottom:10px;">${escHtml(msg)}</div>` : ''}
         <input id="bShop" class="form-control" style="margin-bottom:8px;" placeholder="اسم المحل (أكوا جلوبال)">
-        <input id="bCode" class="form-control" style="margin-bottom:8px;direction:ltr;" placeholder="كود المحل بالإنجليزي (aqua)" value="${escHtml((A.cfg && A.cfg.shop) || 'aqua')}">
+        <input id="bCode" class="form-control" style="margin-bottom:8px;direction:ltr;" placeholder="كود المحل بالإنجليزي (aqua)" value="">
         <input id="bName" class="form-control" style="margin-bottom:8px;" placeholder="اسمك انت (صاحب المحل)">
         <input id="bPhone" class="form-control" style="margin-bottom:8px;direction:ltr;" placeholder="رقم تليفونك (010...)">
         <input id="bPass" type="password" class="form-control" style="margin-bottom:8px;" placeholder="كلمة مرور (6 حروف على الأقل)">
+        <input id="bSecret" class="form-control" style="margin-bottom:8px;direction:ltr;" placeholder="كود التفعيل (من صاحب الموقع)">
         <button class="btn" style="width:100%;margin-bottom:8px;" onclick="AQUA.doBootstrap()"><i class="fas fa-store"></i> إنشاء المحل</button>
         <button class="btn btn-outline" style="width:100%;" onclick="document.getElementById('aquaSetup').remove()">بعدين</button>
         <div style="font-size:11px;color:#64748b;margin-top:10px;line-height:1.8;">
+          كود التفعيل بيجي من صاحب الموقع، وبيستخدم مرة واحدة وقت إنشاء المحل.
           لو عندك محل بالفعل على السيرفر ده، دوس «بعدين» وسجّل دخول عادي.
         </div>
       </div>`;
@@ -2152,12 +2165,15 @@ window.AQUA_DEFAULT_CFG = {
     const name = (document.getElementById('bName').value || '').trim();
     const phone = (document.getElementById('bPhone').value || '').trim();
     const pass = document.getElementById('bPass').value || '';
+    const secretEl = document.getElementById('bSecret');
+    const secret = secretEl ? (secretEl.value || '').trim() : '';
     if (!shop || !code || !name || !phone || pass.length < 6) return toast('كمّل البيانات (كلمة المرور 6 حروف على الأقل)', true);
+    if (!secret) return toast('اكتب كود التفعيل', true);
     const ph = phone.startsWith('0') ? phone : '0' + phone;
     try {
       A.cfg.shop = code; lss(LS_CFG, A.cfg);
-      await A.signup(ph, pass);
-      await A.rpc('bootstrap_shop', { p_shop: shop, p_code: code, p_name: name, p_phone: ph });
+      await A.ensureSession(ph, pass);
+      await A.rpc('bootstrap_shop', { p_shop: shop, p_code: code, p_name: name, p_phone: ph, p_secret: secret });
       location.reload();
     } catch (e) {
       toast(e.message, true);
@@ -2250,4 +2266,4 @@ window.AQUA_DEFAULT_CFG = {
 
 </script>
 </body>
-                                                                                       </html>
+        </html>
